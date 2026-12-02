@@ -1,0 +1,125 @@
+BUG REPORT - student_records.py
+Author:  Delite Manawar (L30187745)
+Course:  CPSC 50100 - Programming Fundamentals
+Date:    2026-12-02
+
+Line numbers refer to the ORIGINAL student_records.py. In
+student_records_fixed.py, every correction is marked "# FIX Bug #n".
+
+Summary: 2 Crash, 6 Logic, 2 Subtle  (10 bugs)
+
+
+Bug #:       1
+Type:        Crash
+Line(s):     69
+Original:    csv_file.close()          (called right after csv.DictReader(csv_file), before the for loop)
+Fixed:       csv_file.close()          (moved to after the for loop has read every row)
+Symptom:     Option 1 crashed with "ValueError: I/O operation on closed file." as soon as the loop tried to read the first row.
+Explanation: csv.DictReader does not read the file when it is created; it reads lazily as the loop asks for each row. The file must stay open until the loop has finished.
+
+
+Bug #:       2
+Type:        Crash
+Line(s):     149
+Original:    print(f"  Student ID    : {found_student['Student_ID']}")
+Fixed:       print(f"  Student ID    : {found_student['StudentID']}")
+Symptom:     Any successful search crashed with "KeyError: 'Student_ID'".
+Explanation: The dictionary key created on line 79 is "StudentID" (no underscore). Using the same spelling as the key that was stored lets the lookup succeed.
+
+
+Bug #:       3
+Type:        Logic
+Line(s):     159
+Original:    elif menu_choice == 4:
+Fixed:       elif menu_choice == "4":
+Symptom:     Choosing 4 never exited; the program printed "'4' is not a valid option..." and showed the menu again.
+Explanation: input() always returns a string, and the string "4" is never equal to the integer 4. Comparing with "4", like options "1" to "3", makes the exit branch reachable.
+
+
+Bug #:       4
+Type:        Logic
+Line(s):     86-89 (flag checked on lines 96 and 126)
+Original:    (missing) - csv_loaded was set to False on line 22 and never changed
+Fixed:       csv_loaded = True         (added after the records are loaded, before the "Success!" message)
+Symptom:     Even after a successful load, options 2 and 3 always said "No data loaded. Please use Option 1 to read a CSV file first."
+Explanation: Options 2 and 3 only run when csv_loaded is True, so the load step has to set the flag once the records are in memory.
+
+
+Bug #:       5
+Type:        Logic
+Line(s):     67-71 (list created on line 19, appended to on line 86)
+Original:    (missing) - student_records was never emptied before loading
+Fixed:       student_records = []      (added before the for loop in Option 1)
+Symptom:     Loading students.csv twice reported "20 student record(s) loaded" and option 2 listed every student twice.
+Explanation: append() adds to whatever is already in the list. Starting with an empty list on each load means the list holds exactly the rows from the file just read.
+
+
+Bug #:       6
+Type:        Logic
+Line(s):     106-116
+Original:    row_number = 1 is set once and never changed inside the for loop
+Fixed:       row_number = row_number + 1   (added as the last statement inside the for loop)
+Symptom:     Option 2 numbered every row "1" instead of 1 to 10.
+Explanation: The counter has to go up by one after each row is printed so that the next row gets the next number.
+
+
+Bug #:       7
+Type:        Logic
+Line(s):     135
+Original:    while search_index <= len(student_records):
+Fixed:       while search_index < len(student_records):
+Symptom:     Searches crashed with "IndexError: list index out of range" whenever the loop ran past the last record (e.g. searching for S9999).
+Explanation: Valid list indexes run from 0 to len - 1. Using < stops the loop before it asks for student_records[len], which does not exist (an off-by-one error).
+
+
+Bug #:       8
+Type:        Logic
+Line(s):     133 (variable created on line 25)
+Original:    (missing) - found_student was only set to None once, at the top of the program
+Fixed:       found_student = None      (added next to search_index = 0, before each search)
+Symptom:     Searching S1001 and then S9999 showed Alice Johnson's record again instead of "No student found with ID 'S9999'." (test T7).
+Explanation: The result of the previous search stayed in found_student. Resetting it before every search means a failed search really ends with None.
+
+
+Bug #:       9
+Type:        Subtle
+Line(s):     138
+Original:    search_index = len(student_records)  - 1      # Force loop to end
+Fixed:       search_index = len(student_records)           # Force loop to end
+Symptom:     Searching for the LAST record (S1010) froze the program in an endless loop (test T8). For other matches the loop wasted an extra pass over the last record.
+Explanation: Setting the index to len - 1 keeps the condition (search_index < len) true, so the last record is matched again forever. Setting it to len makes the condition false and the loop ends right after the match.
+
+
+Bug #:       10
+Type:        Subtle
+Line(s):     131 (compared on line 136)
+Original:    search_id = input("Enter the Student ID to search for: ").strip()
+Fixed:       search_id = input("Enter the Student ID to search for: ").strip().upper()
+Symptom:     Searching with a lowercase ID such as s1005 reported "No student found" even though S1005 exists (test T5).
+Explanation: Line 136 upper-cases the stored ID before comparing, but the typed ID was left as typed. Upper-casing both sides makes the search case-insensitive.
+
+
+ADDITIONAL FORMATTING FIXES (cosmetic, not counted in the 10 bugs)
+
+Line 102:    print("-" * 80)  ->  print("-" * 82)
+             The top border was 2 characters shorter than the other two borders (lines 104 and 118).
+
+Line 103:    The header f-string had a space between each column, but the data rows on
+             lines 110-115 do not, so every heading drifted further right of its column.
+             Removed the spaces so the headings line up with the data.
+
+
+TEST RESULTS - student_records_fixed.py (and student_records_refactored.py)
+
+T1  Load students.csv                    PASS  "Success! 10 student record(s) loaded from 'students.csv'."
+T2  Load students.csv again              PASS  still 10 records, not 20
+T3  List all students                    PASS  rows numbered 1-10, correct data, no duplicates
+T4  Search S1005                         PASS  Emily Chen displayed
+T5  Search s1005                         PASS  Emily Chen displayed (case-insensitive)
+T6  Search S9999                         PASS  "No student found with ID 'S9999'."
+T7  Search S1001, then S9999             PASS  second search reports no student found
+T8  Search S1010 (last record)           PASS  James Turner displayed, no freeze
+T9  Exit with 4                          PASS  goodbye message printed, program ends
+
+The refactored program produced character-for-character identical output to
+the fixed program for the full T1-T9 sequence.
